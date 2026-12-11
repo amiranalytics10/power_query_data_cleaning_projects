@@ -2,7 +2,7 @@
 End-to-end Power Query ETL and data cleaning portfolio showcasing how raw, inconsistent datasets are profiled, standardized, and transformed into clean, analysis-ready tables using Power BI and M language.
 # Project 01: Cafe Sales — Power Query Data Cleaning & Transformation
 
-# 1. Project Overview
+## 1. Project Overview
 This project demonstrates an end-to-end **Extract, Transform, Load (ETL)** and data cleaning workflow built in **Power BI Desktop (Power Query Editor)**. The goal was to take a raw, noisy transactional dataset containing missing values, invalid placeholders, inconsistent text formats, and incorrect data types, and transform it into a clean, reliable, analysis-ready table.
 
 * **Tool Used:** Power BI Desktop (Power Query Editor & M Language)
@@ -101,3 +101,75 @@ else [Quantity]),
     #"Removed Qty Column" = Table.RemoveColumns(#"Changed Qty Type",{"Quantity"})
 in
     #"Removed Qty Column"
+```
+
+---
+
+# Project 2: Nike Sales — Power Query Data Cleaning
+
+## 1. Project Overview
+In this project, a raw and messy Nike Sales dataset was cleaned and transformed using Power BI Desktop (Power Query Editor). The objective was to clean extra spaces, standardize inconsistent region names, fix blank values and wrong data types, remove duplicates, and flag unusual financial or discount rows so the data becomes accurate and ready for analysis.
+
+* **Tool Used:** Power BI Desktop (Power Query)
+* **Raw File:** dirty-dataset/Nike_Sales_Uncleaned.csv
+* **Cleaned Files:** cleaned-data/cleaned_nike_sales.csv and nike_sales_cleaned.pbix
+
+## 2. Before vs. After Summary
+
+| Detail | Raw Dataset | Cleaned Dataset |
+| :--- | :--- | :--- |
+| **Total Columns** | 13 columns | 14 clean columns (added Review Flag) |
+| **Region Names** | Mixed spellings and cases (bengaluru, Hyd, hyderbad) | Standardized names (Bangalore, Hyderabad) |
+| **Errors & Invalid Text** | Hyphens (-) and empty strings in numeric, date, and size fields | Converted to proper null values and cleaned |
+| **Data Types** | Numbers and dates stored as text | Proper Whole Number, Decimal Number, Date, and Text types |
+
+## 3. Problems Found in Raw Data
+1. Extra leading or trailing spaces appeared in text columns (Gender_Category, Product_Line, Product_Name, Size, Sales_Channel, Region).
+2. Region names had inconsistent spellings and casing such as "bengaluru", "Hyd", and "hyderbad".
+3. Hyphens ("-") and empty strings were mixed inside numeric, date, and size columns.
+4. Duplicate records existed across all 13 columns.
+5. Numeric and date columns needed proper data types for accurate analysis.
+6. Some rows had negative Revenue, negative Profit, or Discount_Applied greater than 100%, requiring a review flag without deleting records.
+
+## 4. Steps Taken to Clean the Data
+
+### Step 1: Loaded CSV and Promoted Headers
+Loaded Nike_Sales_Uncleaned.csv with 13 columns and promoted the first row to column headers.
+
+### Step 2: Trimmed Extra Spaces in Text Columns
+Applied Text.Trim across Gender_Category, Product_Line, Product_Name, Size, Sales_Channel, and Region to remove unwanted spaces.
+
+### Step 3: Standardized Region Names
+Replaced "bengaluru" with "Bangalore", and standardized both "Hyd" and "hyderbad" to "Hyderabad".
+
+### Step 4: Cleaned Hyphens, Blanks, and Duplicates
+Removed "-" in Units_Sold, removed duplicate rows across all 13 columns, and converted empty strings ("") into proper null values in Units_Sold, MRP, Discount_Applied, Order_Date, and Size.
+
+### Step 5: Set Proper Data Types
+Changed Order_ID and Units_Sold to Whole Number, MRP, Discount_Applied, Revenue, and Profit to Decimal Number, and Order_Date to Date format.
+
+### Step 6: Added Review Flag Column
+Created a custom text column named Review Flag to identify rows with negative revenue, negative profit, both negative, or discount greater than 1.00 (100%), while marking valid rows as "OK".
+
+## 5. Power Query M Code
+
+```powerquery
+let
+  Source = Csv.Document(File.Contents("C:\Users\lenovo\OneDrive\Desktop\powerbi_cleaning_practice\messy_datasets\Nike_Sales_Uncleaned.csv"), [Delimiter = ",", Columns = 13, QuoteStyle = QuoteStyle.None]),
+  #"Promoted headers" = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+  #"Trimmed all text columns" = Table.TransformColumns(#"Promoted headers", {{"Gender_Category", each Text.Trim(_), type nullable text}, {"Product_Line", each Text.Trim(_), type nullable text}, {"Product_Name", each Text.Trim(_), type nullable text}, {"Size", each Text.Trim(_), type nullable text}, {"Sales_Channel", each Text.Trim(_), type nullable text}, {"Region", each Text.Trim(_), type nullable text}}),
+  #"Replaced region bengaluru" = Table.ReplaceValue(#"Trimmed all text columns", "bengaluru", "Bangalore", Replacer.ReplaceText, {"Region"}),
+  #"Replaced region Hyd" = Table.ReplaceValue(#"Replaced region bengaluru", "Hyd", "Hyderabad", Replacer.ReplaceValue, {"Region"}),
+  #"Replaced region hyderbad" = Table.ReplaceValue(#"Replaced region Hyd", "hyderbad", "Hyderabad", Replacer.ReplaceText, {"Region"}),
+  #"Replaced value" = Table.ReplaceValue(#"Replaced region hyderbad", "-", "", Replacer.ReplaceText, {"Units_Sold"}),
+  #"Removed duplicates" = Table.Distinct(#"Replaced value", {"Order_ID", "Gender_Category", "Product_Line", "Product_Name", "Size", "Units_Sold", "MRP", "Discount_Applied", "Revenue", "Order_Date", "Sales_Channel", "Region", "Profit"}),
+  #"Replaced blank texts with nullvalue" = Table.ReplaceValue(#"Removed duplicates", "", null, Replacer.ReplaceValue, {"Units_Sold", "MRP", "Discount_Applied", "Order_Date"}),
+  #"Changed column type" = Table.TransformColumnTypes(#"Replaced blank texts with nullvalue", {{"Order_ID", Int64.Type}, {"Units_Sold", Int64.Type}, {"MRP", type number}, {"Discount_Applied", type number}, {"Revenue", type number}, {"Order_Date", type date}, {"Profit", type number}}),
+  #"Replaced blanks(size)" = Table.ReplaceValue(#"Changed column type", "", null, Replacer.ReplaceValue, {"Size"}),
+  #"Added custom flag column" = Table.TransformColumnTypes(Table.AddColumn(#"Replaced blanks(size)", "Review Flag", each if [Revenue] < 0 and [Profit] < 0 then "Negative Revenue and Profit"
+else if [Revenue] < 0 then "Negative Revenue"
+else if [Profit] < 0 then "Negative Profit"
+else if [Discount_Applied] <> null and [Discount_Applied] > 1.00 then "Invalid Discount (over 100%)"
+else "OK"), {{"Review Flag", type text}})
+in
+  #"Added custom flag column"
